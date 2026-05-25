@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MiMo Debate Arena — 多智能体辩论场</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-deep: #050510;
+    --bg-card: #0a0a1a;
+    --bg-elevated: #0f0f24;
+    --border: rgba(255,255,255,0.06);
+    --border-active: rgba(108,92,231,0.35);
+    --text-primary: #f0f0f8;
+    --text-secondary: #9898b8;
+    --text-muted: #5c5c80;
+    --neon-cyan: #00e5ff;
+    --neon-purple: #7c5cfc;
+    --neon-green: #00e676;
+    --neon-pink: #ff4081;
+    --neon-gold: #ffd740;
+    --accent: #6c5ce7;
+    --accent-glow: rgba(108,92,231,0.25);
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --font-heading: 'Space Grotesk', system-ui, sans-serif;
+    --font-body: 'DM Sans', system-ui, sans-serif;
+    --sidebar-w: 260px;
+    --right-w: 300px;
+  }
+  *,*::before,*::after{ margin:0; padding:0; box-sizing:border-box; }
+  html{ color-scheme:dark; scroll-behavior:smooth; }
+  body{
+    background:var(--bg-deep); color:var(--text-primary);
+    font-family:var(--font-body); line-height:1.6;
+    overflow-x:hidden; -webkit-font-smoothing:antialiased;
+  }
+
+  #particleCanvas{ position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:0; }
+  .scanlines{ position:fixed; inset:0; z-index:1; pointer-events:none; background:repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px); }
+
+  /* ═══ 3-Column Grid ═══ */
+  .app-layout {
+    display:grid;
+    grid-template-columns: var(--sidebar-w) 1fr var(--right-w);
+    min-height:100vh;
+    position:relative; z-index:2;
+  }
+
+  /* ═══ Left Sidebar ═══ */
+  .sidebar{
+    position:fixed; top:0; left:0; width:var(--sidebar-w); height:100vh;
+    background:rgba(10,10,28,.95); border-right:1px solid var(--border);
+    z-index:10; display:flex; flex-direction:column;
+    padding:28px 20px; backdrop-filter:blur(20px); overflow-y:auto;
+  }
+  .sidebar .s-logo{
+    font-family:var(--font-heading); font-size:.8rem; letter-spacing:.08em;
+    color:var(--text-muted); text-transform:uppercase; margin-bottom:32px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .sidebar .s-logo .dot{ width:8px;height:8px;border-radius:50%; background:var(--neon-cyan); box-shadow:0 0 12px var(--neon-cyan); animation:pulse-dot 2s ease-in-out infinite; }
+  .sidebar .s-section-title{ font-family:var(--font-heading); font-size:.7rem; letter-spacing:.1em; color:var(--text-muted); text-transform:uppercase; margin-bottom:12px; }
+  .topic-card{
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:14px 16px; margin-bottom:10px; cursor:pointer; transition:all .25s;
+    font-size:.85rem; color:var(--text-secondary); line-height:1.5;
+  }
+  .topic-card:hover{ border-color:var(--border-active); color:var(--text-primary); }
+  .topic-card.active{ border-color:var(--accent); background:rgba(108,92,231,.08); color:var(--text-primary); }
+  .topic-card .tc-num{ display:inline-block; width:22px;height:22px;border-radius:6px; background:rgba(108,92,231,.2); color:var(--neon-purple); font-family:var(--font-heading); font-size:.7rem;font-weight:700; text-align:center;line-height:22px; margin-right:8px; }
+  .tc-tag{ display:inline-block; font-size:.65rem; padding:2px 8px; border-radius:50px; margin-top:6px; letter-spacing:.03em; }
+  .tag-tech{ background:rgba(0,229,255,.1); color:var(--neon-cyan); border:1px solid rgba(0,229,255,.2); }
+  .tag-social{ background:rgba(0,230,118,.1); color:var(--neon-green); border:1px solid rgba(0,230,118,.2); }
+  .sidebar .s-divider{ height:1px; background:var(--border); margin:20px 0; }
+  .sidebar .s-info{ font-size:.75rem; color:var(--text-muted); line-height:1.6; margin-top:auto; }
+  .sidebar .s-info strong{ color:var(--text-secondary); }
+
+  /* ═══ Main Column ═══ */
+  .main-col{
+    grid-column:2;
+    padding:0 32px 32px;
+    min-width:0;
+  }
+  .header{ text-align:center; padding:40px 0 24px; }
+  .header h1{ font-family:var(--font-heading); font-size:clamp(1.6rem,3vw,2.2rem); font-weight:700; letter-spacing:-.02em; }
+  .header h1 .grad{ background:linear-gradient(135deg, var(--neon-cyan), var(--neon-purple)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+  .header .subtitle{ margin-top:6px; color:var(--text-secondary); font-size:.85rem; }
+
+  .topic-bar{ background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-lg); padding:5px; display:flex; gap:8px; margin-bottom:24px; backdrop-filter:blur(16px); transition:border-color .3s; }
+  .topic-bar:focus-within{ border-color:var(--border-active); box-shadow:0 0 28px var(--accent-glow); }
+  .topic-bar input{ flex:1; background:transparent; border:none; color:var(--text-primary); font-family:var(--font-body); font-size:.88rem; padding:12px 14px; outline:none; }
+  .topic-bar input::placeholder{ color:var(--text-muted); }
+  .topic-bar button{ background:var(--accent); color:#fff; border:none; border-radius:calc(var(--radius-lg) - 4px); padding:12px 24px; font-family:var(--font-heading); font-size:.85rem; font-weight:600; cursor:pointer; letter-spacing:.02em; transition:all .2s; white-space:nowrap; }
+  .topic-bar button:hover{ background:#8b7af7; box-shadow:0 0 24px rgba(108,92,231,.5); }
+  .topic-bar button:active{ transform:scale(.97); }
+  .topic-bar button:disabled{ opacity:.4; cursor:not-allowed; box-shadow:none; }
+
+  .stage-indicator{ display:flex; justify-content:center; gap:8px; margin-bottom:4px; }
+  .stage-dot{ width:32px;height:32px;border-radius:50%;border:2px solid var(--border); background:var(--bg-card); display:flex;align-items:center;justify-content:center; font-family:var(--font-heading); font-size:.65rem;font-weight:700; color:var(--text-muted); transition:all .4s cubic-bezier(.4,0,.2,1); }
+  .stage-dot.active{ border-color:var(--accent); color:var(--text-primary); box-shadow:0 0 18px var(--accent-glow); background:var(--bg-elevated); }
+  .stage-dot.done{ border-color:var(--neon-green); color:var(--neon-green); background:rgba(0,230,118,.08); }
+  .stage-connector{ width:28px;height:2px;background:var(--border);align-self:center;border-radius:1px; }
+  .stage-connector.done{ background:var(--neon-green); }
+  .stage-label-row{ display:flex; justify-content:center; gap:10px; margin-bottom:28px; flex-wrap:wrap; }
+  .stage-label{ font-size:.7rem; color:var(--text-muted); text-align:center; width:72px; transition:color .3s; }
+  .stage-label.active{ color:var(--text-primary); }
+  .stage-label.done{ color:var(--neon-green); }
+
+  .arena{ margin-bottom:60px; }
+  .arena-empty{ text-align:center; padding:80px 20px; color:var(--text-muted); border:2px dashed var(--border); border-radius:var(--radius-lg); }
+  .arena-empty p{ margin-top:12px; font-size:.9rem; }
+
+  .round-block{ margin-bottom:16px; animation:roundEnter .4s cubic-bezier(.4,0,.2,1) both; }
+  .round-header{ font-family:var(--font-heading); font-size:.72rem; letter-spacing:.08em; color:var(--text-muted); text-transform:uppercase; margin-bottom:8px; padding-left:4px; }
+  .stage-badge{ display:inline-block; padding:3px 10px; border-radius:50px; font-size:.68rem; font-weight:600; margin-right:8px; }
+  .badge-1{ background:rgba(0,229,255,.1); color:var(--neon-cyan); border:1px solid rgba(0,229,255,.2); }
+  .badge-2{ background:rgba(124,92,252,.1); color:var(--neon-purple); border:1px solid rgba(124,92,252,.2); }
+  .badge-3{ background:rgba(255,64,129,.1); color:var(--neon-pink); border:1px solid rgba(255,64,129,.2); }
+  .badge-4{ background:rgba(255,215,64,.1); color:var(--neon-gold); border:1px solid rgba(255,215,64,.2); }
+
+  .speech-card{ background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:16px 20px; margin-bottom:6px; backdrop-filter:blur(8px); transition:all .3s; position:relative; overflow:hidden; }
+  .speech-card::before{ content:''; position:absolute; top:0;left:0;width:3px;height:100%;border-radius:3px 0 0 3px; }
+  .speech-card:hover{ border-color:var(--border-active); }
+  .speech-card.agent-pro::before{ background:linear-gradient(180deg, var(--neon-cyan), var(--neon-purple)); }
+  .speech-card.agent-con::before{ background:linear-gradient(180deg, var(--neon-pink), #ff6e40); }
+  .speech-card.agent-domain::before{ background:linear-gradient(180deg, #00bcd4, var(--neon-purple)); }
+  .speech-card.agent-lateral::before{ background:linear-gradient(180deg, var(--neon-green), #00c853); }
+  .speech-card.agent-arbiter::before{ background:linear-gradient(180deg, var(--neon-gold), #ffab00); }
+
+  .speaker-row{ display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .speaker-avatar{ width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center; font-family:var(--font-heading);font-size:.8rem;font-weight:700;color:#fff;flex-shrink:0; }
+  .av-pro{ background:linear-gradient(135deg,#0097a7,#7c5cfc); }
+  .av-con{ background:linear-gradient(135deg,#c51162,#ff6e40); }
+  .av-domain{ background:linear-gradient(135deg,#00838f,#5c6bc0); }
+  .av-lateral{ background:linear-gradient(135deg,#00c853,#009688); }
+  .av-arbiter{ background:linear-gradient(135deg,#ff8f00,#ffab00); }
+
+  .speaker-name{ font-weight:600; font-size:.85rem; color:var(--text-primary); }
+  .speaker-stance{ font-size:.7rem; color:var(--text-muted); }
+  .speaker-tokens{ margin-left:auto; font-size:.7rem; color:var(--text-muted); font-family:var(--font-heading); }
+  .speech-content{ color:var(--text-secondary); font-size:.85rem; line-height:1.65; }
+  .speech-evidence{ margin-top:8px; }
+  .speech-evidence span{ display:inline-block; background:rgba(124,92,252,.1); border:1px solid rgba(124,92,252,.2); border-radius:50px; padding:2px 10px; font-size:.7rem; color:var(--neon-purple); margin:2px 3px 2px 0; }
+  .speech-rebuttal{ margin-top:8px; padding:8px 12px; background:rgba(255,64,129,.05); border-left:2px solid rgba(255,64,129,.3); border-radius:0 6px 6px 0; font-size:.78rem; color:#fab1a0; }
+
+  .status-bar{ display:flex; align-items:center; gap:8px; padding:10px 14px; color:var(--text-muted); font-size:.78rem; }
+  .status-dot{ width:7px;height:7px;border-radius:50%;background:var(--neon-cyan);animation:pulse-dot 1.5s ease-in-out infinite; }
+
+  .verdict-card{ background:linear-gradient(135deg,rgba(255,215,64,.05),rgba(124,92,252,.05)); border:1px solid rgba(255,215,64,.25); border-radius:var(--radius-lg); padding:24px; margin-top:12px; animation:roundEnter .5s cubic-bezier(.4,0,.2,1) both; }
+  .verdict-card h3{ font-family:var(--font-heading); font-size:1.1rem; color:var(--neon-gold); margin-bottom:14px; display:flex; align-items:center; gap:8px; }
+  .verdict-card .verdict-body{ color:var(--text-secondary); font-size:.88rem; line-height:1.75; }
+  .verdict-metrics{ display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:16px; }
+  .verdict-metric{ background:var(--bg-elevated); border-radius:var(--radius-sm); padding:14px; text-align:center; }
+  .verdict-metric .v{ font-family:var(--font-heading); font-size:1.4rem; font-weight:700; color:var(--neon-gold); }
+  .verdict-metric .l{ font-size:.7rem; color:var(--text-muted); margin-top:2px; }
+
+  .error-card{ background:rgba(255,64,129,.05); border:1px solid rgba(255,64,129,.3); border-radius:var(--radius-sm); padding:10px 14px; margin-bottom:8px; font-size:.78rem; color:var(--neon-pink); }
+
+  .token-footer{ position:sticky; bottom:0; background:linear-gradient(180deg,transparent,var(--bg-deep) 40%); padding:16px 0 24px; }
+  .token-footer-inner{ background:var(--bg-card); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px 18px; backdrop-filter:blur(16px); }
+  .tf-row{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .tf-label{ font-family:var(--font-heading); font-size:.72rem; color:var(--text-muted); letter-spacing:.03em; }
+  .tf-val{ font-family:var(--font-heading); font-size:.82rem; font-weight:600; color:var(--neon-cyan); }
+  .tf-bar{ height:5px; background:var(--border); border-radius:3px; overflow:hidden; }
+  .tf-fill{ height:100%; background:linear-gradient(90deg,var(--neon-purple),var(--neon-cyan)); border-radius:3px; transition:width .6s cubic-bezier(.4,0,.2,1); }
+
+  /* ═══ Right Panel ═══ */
+  .right-panel{
+    grid-column:3;
+    position:fixed; top:0; right:0; width:var(--right-w); height:100vh;
+    background:rgba(10,10,28,.95); border-left:1px solid var(--border);
+    z-index:10; padding:28px 18px; overflow-y:auto; backdrop-filter:blur(20px);
+    display:flex; flex-direction:column; gap:16px;
+  }
+  .rp-section-title{ font-family:var(--font-heading); font-size:.68rem; letter-spacing:.1em; color:var(--text-muted); text-transform:uppercase; margin-bottom:10px; }
+
+  .rp-stage-card{
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:14px 16px;
+  }
+  .rp-stage-card .stage-name{ font-family:var(--font-heading); font-size:.9rem; color:var(--text-primary); margin-bottom:4px; }
+  .rp-stage-card .stage-progress{ font-size:.72rem; color:var(--text-muted); }
+  .rp-stage-bar{ height:4px; background:var(--border); border-radius:2px; margin-top:8px; overflow:hidden; }
+  .rp-stage-fill{ height:100%; width:0%; background:var(--neon-cyan); border-radius:2px; transition:width .5s ease; }
+
+  .rp-agent-list{ display:flex; flex-direction:column; gap:6px; }
+  .rp-agent-row{
+    display:flex; align-items:center; gap:10px; padding:8px 12px;
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm);
+    transition:all .3s;
+  }
+  .rp-agent-row.speaking{ border-color:var(--neon-cyan); box-shadow:0 0 12px rgba(0,229,255,.15); }
+  .rp-agent-row.done-speaking{ border-color:var(--neon-green); }
+  .rp-agent-dot{ width:8px;height:8px;border-radius:50%; flex-shrink:0; }
+  .rp-agent-dot.pro{ background:var(--neon-cyan); }
+  .rp-agent-dot.con{ background:var(--neon-pink); }
+  .rp-agent-dot.domain{ background:#00bcd4; }
+  .rp-agent-dot.lateral{ background:var(--neon-green); }
+  .rp-agent-dot.arbiter{ background:var(--neon-gold); }
+  .rp-agent-dot.speaking{ animation:pulse-dot .8s ease-in-out infinite; box-shadow:0 0 8px currentColor; }
+  .rp-agent-info{ flex:1; min-width:0; }
+  .rp-agent-name{ font-size:.78rem; color:var(--text-primary); }
+  .rp-agent-stat{ font-size:.68rem; color:var(--text-muted); }
+  .rp-agent-count{ font-family:var(--font-heading); font-size:.85rem; font-weight:700; color:var(--text-secondary); }
+
+  .rp-timeline{ display:flex; flex-direction:column; gap:5px; max-height:200px; overflow-y:auto; }
+  .rp-timeline-item{ display:flex; align-items:center; gap:8px; font-size:.7rem; color:var(--text-muted); padding:4px 0; }
+  .rp-timeline-dot{ width:6px;height:6px;border-radius:50%;flex-shrink:0; }
+
+  .rp-total-stats{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .rp-total-stat{ background:var(--bg-elevated); border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; text-align:center; }
+  .rp-total-stat .v{ font-family:var(--font-heading); font-size:1.3rem; font-weight:700; }
+  .rp-total-stat .l{ font-size:.68rem; color:var(--text-muted); margin-top:2px; }
+
+  @keyframes roundEnter{ from{ opacity:0; transform:translateY(14px); } to{ opacity:1; transform:translateY(0); } }
+  @keyframes pulse-dot{ 0%,100%{ opacity:1; } 50%{ opacity:.3; } }
+
+  @media(prefers-reduced-motion:reduce){ *,*::before,*::after{ animation-duration:.01ms!important; transition-duration:.01ms!important; } }
+
+  @media(max-width:1200px){
+    .app-layout{ grid-template-columns: var(--sidebar-w) 1fr; }
+    .right-panel{ display:none; }
+  }
+  @media(max-width:768px){
+    .app-layout{ grid-template-columns: 1fr; }
+    .sidebar{ display:none; }
+    .main-col{ padding:0 12px 24px; }
+    .header{ padding:28px 0 16px; }
+    .topic-bar{ flex-direction:column; }
+    .topic-bar button{ width:100%; }
+    .stage-dot{ width:28px;height:28px; font-size:.6rem; }
+    .stage-connector{ width:18px; }
+    .stage-label{ width:56px;font-size:.6rem; }
+    .speech-card{ padding:12px 14px; }
+    .verdict-metrics{ grid-template-columns:1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="particleCanvas"></canvas>
+<div class="scanlines"></div>
+
+<div class="app-layout">
+
+<!-- ═══ LEFT SIDEBAR ═══ -->
+<aside class="sidebar">
+  <div class="s-logo"><span class="dot"></span> MiMo Debate</div>
+  <div class="s-section-title">预设话题</div>
+  <div class="topic-card active" id="topicCard1" onclick="selectTopic('remote_work')">
+    <span class="tc-num">1</span>远程办公是否应该成为未来主流工作方式？
+    <br><span class="tc-tag tag-social">社会·职场</span>
+  </div>
+  <div class="topic-card" id="topicCard2" onclick="selectTopic('agi')">
+    <span class="tc-num">2</span>通用人工智能(AGI)在未来10年内是否可能实现？
+    <br><span class="tc-tag tag-tech">科技·AI</span>
+  </div>
+  <div class="s-divider"></div>
+  <div class="s-info">
+    <strong>5 位 AI 专家</strong><br>正方 · 反方 · 领域分析<br>跨界联想 · 首席裁决<br><br>
+    <strong>4 阶段辩论</strong><br>开篇陈词 → 交叉辩论<br>交叉质询 → 最终裁决<br><br>
+    <strong style="color:var(--neon-cyan);">DeepSeek V4 Pro</strong><br>驱动所有 Agent 推理
+  </div>
+</aside>
+
+<!-- ═══ MAIN COLUMN ═══ -->
+<div class="main-col">
+  <header class="header">
+    <h1>多智能体<span class="grad">知识辩论场</span></h1>
+    <p class="subtitle">5 位 AI 专家 · 4 阶段递进推理 · 实时辩论</p>
+  </header>
+
+  <div class="topic-bar">
+    <input type="text" id="topicInput" placeholder="输入任何你想辩论的话题..." maxlength="200">
+    <button id="startBtn" onclick="startDebate()">开始辩论</button>
+  </div>
+
+  <div class="stage-indicator">
+    <div class="stage-dot" id="sd1">1</div><div class="stage-connector" id="sc1"></div>
+    <div class="stage-dot" id="sd2">2</div><div class="stage-connector" id="sc2"></div>
+    <div class="stage-dot" id="sd3">3</div><div class="stage-connector" id="sc3"></div>
+    <div class="stage-dot" id="sd4">4</div>
+  </div>
+  <div class="stage-label-row">
+    <span class="stage-label" id="sl1">开篇陈词</span>
+    <span class="stage-label" id="sl2">交叉辩论</span>
+    <span class="stage-label" id="sl3">交叉质询</span>
+    <span class="stage-label" id="sl4">最终裁决</span>
+  </div>
+
+  <div class="arena" id="arena">
+    <div class="arena-empty" id="emptyState">
+      <p>选择左侧预设话题 或 输入自定义话题，点击"开始辩论"</p>
+    </div>
+  </div>
+
+  <div class="token-footer" id="tokenFooter" style="display:none;">
+    <div class="token-footer-inner">
+      <div class="tf-row">
+        <span class="tf-label">Token 消耗</span>
+        <span class="tf-val" id="tfTokens">0 / 100,000</span>
+      </div>
+      <div class="tf-bar"><div class="tf-fill" id="tfFill" style="width:0%"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ RIGHT PANEL ═══ -->
+<div class="right-panel" id="rightPanel">
+  <!-- 当前状态 -->
+  <div class="rp-section-title">实时战况</div>
+  <div class="rp-stage-card">
+    <div class="stage-name" id="rpStageName">等待开始</div>
+    <div class="stage-progress" id="rpStageProgress">0/20 轮发言</div>
+    <div class="rp-stage-bar"><div class="rp-stage-fill" id="rpStageFill"></div></div>
+  </div>
+
+  <!-- Agent 状态 -->
+  <div class="rp-section-title">Agent 动态</div>
+  <div class="rp-agent-list" id="rpAgentList">
+    <div class="rp-agent-row"><div class="rp-agent-dot pro"></div><div class="rp-agent-info"><div class="rp-agent-name">正方立论专家</div><div class="rp-agent-stat">等待中</div></div><div class="rp-agent-count">0</div></div>
+    <div class="rp-agent-row"><div class="rp-agent-dot con"></div><div class="rp-agent-info"><div class="rp-agent-name">反方质疑专家</div><div class="rp-agent-stat">等待中</div></div><div class="rp-agent-count">0</div></div>
+    <div class="rp-agent-row"><div class="rp-agent-dot domain"></div><div class="rp-agent-info"><div class="rp-agent-name">领域深度分析师</div><div class="rp-agent-stat">等待中</div></div><div class="rp-agent-count">0</div></div>
+    <div class="rp-agent-row"><div class="rp-agent-dot lateral"></div><div class="rp-agent-info"><div class="rp-agent-name">跨界联想专家</div><div class="rp-agent-stat">等待中</div></div><div class="rp-agent-count">0</div></div>
+    <div class="rp-agent-row"><div class="rp-agent-dot arbiter"></div><div class="rp-agent-info"><div class="rp-agent-name">首席裁决官</div><div class="rp-agent-stat">等待中</div></div><div class="rp-agent-count">0</div></div>
+  </div>
+
+  <!-- 发言时间线 -->
+  <div class="rp-section-title">发言记录</div>
+  <div class="rp-timeline" id="rpTimeline">
+    <div style="color:var(--text-muted);font-size:.7rem;">等待辩论开始...</div>
+  </div>
+
+  <!-- 汇总统计 -->
+  <div class="rp-section-title">汇总</div>
+  <div class="rp-total-stats">
+    <div class="rp-total-stat"><div class="v" style="color:var(--neon-cyan);" id="rpTotalTokens">0</div><div class="l">总 Token</div></div>
+    <div class="rp-total-stat"><div class="v" style="color:var(--neon-purple);" id="rpTotalRounds">0</div><div class="l">发言轮次</div></div>
+    <div class="rp-total-stat"><div class="v" style="color:var(--neon-green);" id="rpEstimated">0</div><div class="l">月预估 Token</div></div>
+    <div class="rp-total-stat"><div class="v" style="color:var(--neon-gold);" id="rpAvgTokens">0</div><div class="l">均次 Token</div></div>
+  </div>
+</div>
+
+</div><!-- /.app-layout -->
+
+<script>
+// ═══ Particle Background ═══
+const canvas=document.getElementById('particleCanvas'), ctx=canvas.getContext('2d');
+let particles=[];
+function resize(){ canvas.width=window.innerWidth; canvas.height=window.innerHeight; }
+window.addEventListener('resize',resize); resize();
+class Particle{
+  constructor(){ this.reset(); this.y=Math.random()*canvas.height; }
+  reset(){ this.x=Math.random()*canvas.width; this.y=-10; this.size=Math.random()*1.5+.5; this.speed=Math.random()*.4+.15; this.opacity=Math.random()*.3+.1; this.hue=Math.random()>.5?185:265; }
+  update(){ this.y+=this.speed; if(this.y>canvas.height+10) this.reset(); }
+  draw(){ ctx.beginPath(); ctx.arc(this.x,this.y,this.size,0,Math.PI*2); ctx.fillStyle=`hsla(${this.hue},70%,60%,${this.opacity})`; ctx.fill(); }
+}
+for(let i=0;i<120;i++) particles.push(new Particle());
+(function animate(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  particles.forEach(p=>{p.update();p.draw();});
+  for(let i=0;i<particles.length;i++){
+    for(let j=i+1;j<particles.length;j++){
+      const dx=particles[i].x-particles[j].x, dy=particles[i].y-particles[j].y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      if(dist<80){ ctx.beginPath(); ctx.moveTo(particles[i].x,particles[i].y); ctx.lineTo(particles[j].x,particles[j].y); ctx.strokeStyle=`rgba(108,92,231,${.04*(1-dist/80)})`; ctx.lineWidth=.5; ctx.stroke(); }
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+
+// ═══ Data ═══
+const AGENTS_MAP={
+  pro:{name:'正方立论专家',stance:'正方',av:'av-pro',card:'agent-pro',color:'var(--neon-cyan)',dotClass:'pro'},
+  con:{name:'反方质疑专家',stance:'反方',av:'av-con',card:'agent-con',color:'var(--neon-pink)',dotClass:'con'},
+  domain:{name:'领域深度分析师',stance:'中立',av:'av-domain',card:'agent-domain',color:'#00bcd4',dotClass:'domain'},
+  lateral:{name:'跨界联想专家',stance:'中立',av:'av-lateral',card:'agent-lateral',color:'var(--neon-green)',dotClass:'lateral'},
+  arbiter:{name:'首席裁决官',stance:'裁决',av:'av-arbiter',card:'agent-arbiter',color:'var(--neon-gold)',dotClass:'arbiter'},
+};
+const TOPICS={ remote_work:'远程办公是否应该成为未来主流工作方式？', agi:'通用人工智能(AGI)在未来10年内是否可能实现？' };
+const AGENT_IDS=['pro','con','domain','lateral','arbiter'];
+let totalTokens=0, totalRounds=0, isRunning=false, currentTopic='remote_work';
+let agentSpeechCount={pro:0,con:0,domain:0,lateral:0,arbiter:0};
+
+document.getElementById('topicInput').value = TOPICS[currentTopic];
+
+function selectTopic(key){
+  currentTopic=key;
+  document.getElementById('topicInput').value=TOPICS[key];
+  document.querySelectorAll('.topic-card').forEach(c=>c.classList.remove('active'));
+  document.getElementById(key==='remote_work'?'topicCard1':'topicCard2').classList.add('active');
+}
+
+function setStage(n){
+  for(let i=1;i<=4;i++){
+    const dot=document.getElementById(`sd${i}`), label=document.getElementById(`sl${i}`), conn=document.getElementById(`sc${i}`);
+    dot.className='stage-dot'; label.className='stage-label'; if(conn) conn.className='stage-connector';
+    if(i<n){ dot.classList.add('done'); label.classList.add('done'); if(conn) conn.classList.add('done'); }
+    if(i===n){ dot.classList.add('active'); label.classList.add('active'); }
+  }
+}
+
+function updateStats(){
+  document.getElementById('tfTokens').textContent=`${totalTokens.toLocaleString()} / 100,000`;
+  document.getElementById('tfFill').style.width=`${Math.min(100,totalTokens/100000*100)}%`;
+  // Right panel
+  document.getElementById('rpTotalTokens').textContent = totalTokens.toLocaleString();
+  document.getElementById('rpTotalRounds').textContent = totalRounds;
+  document.getElementById('rpEstimated').textContent = `${(totalTokens*10*30/1000000).toFixed(0)}M`;
+  document.getElementById('rpAvgTokens').textContent = totalRounds>0 ? Math.round(totalTokens/totalRounds).toLocaleString() : '0';
+  document.getElementById('rpStageProgress').textContent = `${totalRounds}/20 轮发言`;
+  document.getElementById('rpStageFill').style.width = `${Math.min(100, totalRounds/20*100)}%`;
+}
+
+function highlightAgent(agentId, speaking){
+  const rows = document.querySelectorAll('#rpAgentList .rp-agent-row');
+  const idx = AGENT_IDS.indexOf(agentId);
+  if(idx>=0 && rows[idx]){
+    rows[idx].classList.remove('speaking','done-speaking');
+    if(speaking) rows[idx].classList.add('speaking');
+    else rows[idx].classList.add('done-speaking');
+    const dot = rows[idx].querySelector('.rp-agent-dot');
+    if(speaking) dot.classList.add('speaking'); else dot.classList.remove('speaking');
+  }
+}
+
+function updateAgentCount(agentId){
+  agentSpeechCount[agentId] = (agentSpeechCount[agentId]||0) + 1;
+  const rows = document.querySelectorAll('#rpAgentList .rp-agent-row');
+  const idx = AGENT_IDS.indexOf(agentId);
+  if(idx>=0 && rows[idx]){
+    const countEl = rows[idx].querySelector('.rp-agent-count');
+    countEl.textContent = agentSpeechCount[agentId];
+  }
+}
+
+function addTimelineItem(agentName, color){
+  const tl = document.getElementById('rpTimeline');
+  if(tl.querySelector('div[style]')) tl.innerHTML='';
+  const item = document.createElement('div');
+  item.className='rp-timeline-item';
+  item.innerHTML = `<span class="rp-timeline-dot" style="background:${color};box-shadow:0 0 6px ${color};"></span>${agentName}`;
+  tl.insertBefore(item, tl.firstChild);
+}
+
+function showStatus(msg){
+  const div=document.createElement('div'); div.className='status-bar';
+  div.innerHTML=`<span class="status-dot"></span>${msg}`;
+  document.getElementById('arena').appendChild(div);
+  div.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function removeStatus(){ document.querySelectorAll('.status-bar').forEach(e=>e.remove()); }
+
+function addRoundHeader(stageIdx, stageName){
+  const div=document.createElement('div'); div.className='round-block';
+  div.innerHTML=`<div class="round-header"><span class="stage-badge badge-${stageIdx}">阶段 ${stageIdx}</span>${stageName}</div>`;
+  document.getElementById('arena').appendChild(div);
+}
+
+function addSpeechCard(agentInfo, text, tokens, evidence, rebuttal){
+  const div=document.createElement('div');
+  div.className=`speech-card ${agentInfo.card}`;
+  let html=`<div class="speaker-row"><div class="speaker-avatar ${agentInfo.av}">${agentInfo.name[0]}</div><div><div class="speaker-name">${agentInfo.name}</div><div class="speaker-stance">${agentInfo.stance}</div></div><div class="speaker-tokens">${tokens.toLocaleString()} tk</div></div><div class="speech-content">${text}</div>`;
+  if(evidence&&evidence.length>0) html+=`<div class="speech-evidence">${evidence.map(e=>`<span>${e}</span>`).join('')}</div>`;
+  if(rebuttal) html+=`<div class="speech-rebuttal">💬 ${rebuttal}</div>`;
+  div.innerHTML=html;
+  document.getElementById('arena').appendChild(div);
+  div.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+function addVerdictCard(verdict){
+  const div=document.createElement('div'); div.className='verdict-card';
+  div.innerHTML=`
+    <h3>⚖️ 最终裁决</h3>
+    <div class="verdict-body">${verdict.text.replace(/\n/g,'<br>')}</div>
+    <div class="verdict-metrics">
+      <div class="verdict-metric"><div class="v">${verdict.pro_score||0}</div><div class="l">正方论证强度</div></div>
+      <div class="verdict-metric"><div class="v">${verdict.con_score||0}</div><div class="l">反方论证强度</div></div>
+      <div class="verdict-metric"><div class="v">${((verdict.confidence||0)*100).toFixed(0)}%</div><div class="l">裁决置信度</div></div>
+      <div class="verdict-metric"><div class="v">${totalRounds}</div><div class="l">总发言轮次</div></div>
+    </div>`;
+  document.getElementById('arena').appendChild(div);
+  div.scrollIntoView({behavior:'smooth',block:'center'});
+}
+
+// ═══ Main: SSE ═══
+async function startDebate(){
+  if(isRunning) return;
+  const topic=document.getElementById('topicInput').value.trim()||TOPICS[currentTopic];
+  isRunning=true;
+  const btn=document.getElementById('startBtn');
+  btn.disabled=true; btn.textContent='辩论中...';
+
+  // Reset
+  totalTokens=0; totalRounds=0; setStage(0);
+  agentSpeechCount={pro:0,con:0,domain:0,lateral:0,arbiter:0};
+  document.getElementById('arena').innerHTML='';
+  document.getElementById('tokenFooter').style.display='block';
+  document.getElementById('rpStageName').textContent='正在连接...';
+  document.getElementById('rpTimeline').innerHTML='';
+  updateStats();
+
+  // Reset agent rows
+  document.querySelectorAll('#rpAgentList .rp-agent-row').forEach(r=>{
+    r.classList.remove('speaking','done-speaking');
+    r.querySelector('.rp-agent-dot').classList.remove('speaking');
+    r.querySelector('.rp-agent-count').textContent='0';
+    r.querySelector('.rp-agent-stat').textContent='等待中';
+  });
+
+  Object.entries(TOPICS).forEach(([k,v])=>{
+    if(v===topic){ selectTopic(k); document.getElementById('topicInput').value=v; }
+  });
+
+  showStatus('正在连接 DeepSeek V4 Pro 引擎...');
+
+  const apiBase='http://localhost:8765';
+  const evtSource=new EventSource(`${apiBase}/api/debate?topic=${encodeURIComponent(topic)}`);
+
+  evtSource.onmessage=function(event){
+    try{
+      const msg=JSON.parse(event.data);
+      removeStatus();
+
+      switch(msg.type){
+        case 'stage':
+          setStage(msg.stage);
+          addRoundHeader(msg.stage, msg.name);
+          document.getElementById('rpStageName').textContent = `阶段 ${msg.stage}: ${msg.name}`;
+          showStatus(`进入阶段 ${msg.stage}: ${msg.name}...`);
+          // 清除之前的高亮
+          AGENT_IDS.forEach(id=>highlightAgent(id,false));
+          break;
+
+        case 'status':
+          showStatus(msg.msg);
+          // 尝试从状态消息中提取当前 Agent
+          AGENT_IDS.forEach(id=>{
+            const a=AGENTS_MAP[id];
+            if(msg.msg.includes(a.name)){
+              highlightAgent(id, true);
+              // 更新 stat 显示
+              const rows=document.querySelectorAll('#rpAgentList .rp-agent-row');
+              const idx=AGENT_IDS.indexOf(id);
+              if(idx>=0 && rows[idx]) rows[idx].querySelector('.rp-agent-stat').textContent='正在发言...';
+            }
+          });
+          break;
+
+        case 'speech':{
+          const d=msg.data;
+          const aid=d.agent.id;
+          const agentInfo=AGENTS_MAP[aid]||AGENTS_MAP.pro;
+          addSpeechCard(agentInfo, d.text, d.tokens, d.evidence, d.rebuttal);
+          totalTokens+=d.tokens; totalRounds++;
+          updateStats();
+          updateAgentCount(aid);
+          highlightAgent(aid, false);
+          addTimelineItem(agentInfo.name, agentInfo.color);
+          // 更新 stat
+          const rows=document.querySelectorAll('#rpAgentList .rp-agent-row');
+          const idx=AGENT_IDS.indexOf(aid);
+          if(idx>=0 && rows[idx]) rows[idx].querySelector('.rp-agent-stat').textContent=`已发言 ${agentSpeechCount[aid]} 次`;
+          showStatus('等待下一位专家发言...');
+          break;
+        }
+
+        case 'verdict':{
+          const d=msg.data;
+          totalTokens+=d.tokens||0; totalRounds++;
+          updateStats();
+          updateAgentCount('arbiter');
+          const arbAgent=AGENTS_MAP.arbiter;
+          addSpeechCard(arbAgent, d.text, d.tokens||0, [], '');
+          addVerdictCard(d);
+          addTimelineItem(arbAgent.name, arbAgent.color);
+          document.getElementById('rpStageName').textContent='辩论完成';
+          document.getElementById('rpStageFill').style.width='100%';
+          break;
+        }
+
+        case 'error':
+          document.getElementById('arena').innerHTML+=`<div class="error-card">⚠️ ${msg.msg}</div>`;
+          break;
+
+        case 'done':
+          removeStatus();
+          evtSource.close();
+          isRunning=false;
+          btn.disabled=false;
+          btn.textContent='重新辩论';
+          AGENT_IDS.forEach(id=>highlightAgent(id,false));
+          break;
+      }
+    }catch(e){ console.error('Parse error:',e); }
+  };
+
+  evtSource.onerror=function(){
+    removeStatus();
+    document.getElementById('arena').innerHTML+=`<div class="error-card">⚠️ 与后端连接中断。请确认 mimo_debate_server.py 已启动 (端口 8765)</div>`;
+    evtSource.close();
+    isRunning=false;
+    btn.disabled=false;
+    btn.textContent='开始辩论';
+    AGENT_IDS.forEach(id=>highlightAgent(id,false));
+  };
+}
+</script>
+</body>
+</html>
